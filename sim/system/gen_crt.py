@@ -116,13 +116,38 @@ def easyflash(n):
     return chips
 
 
+def zaxxon(wait_key):
+    """4K ROML seen twice; reading $8000-$8FFF / $9000-$9FFF selects ROMH bank 0 / 1, so the check runs from RAM.
+    With wait_key, the cartridge sets $02A9 and waits for the KERNAL to return a J first."""
+    tests = [(0, 0x8000, 0xA000, 0xC0), (0, 0x8000, 0xBFFF, 0xA5), (1, 0x9000, 0xA000, 0xC1), (1, 0x9000, 0xBFFF, 0xA4)]
+    chk, size = [], 12 * len(tests)
+    okc = ok(RAMCODE + size)
+    for bank, sel, a, v in tests:
+        chk += [0xA2, bank, 0xAD] + lo_hi(sel) + [0xAD] + lo_hi(a) + [0xC9, v, 0xD0]
+        chk += [size + len(okc) - (len(chk) + 1)]
+    chk += okc + fail(RAMCODE + size + len(okc))
+    pre = INIT + lda_sta(0x01, SIG + 2) + [0x20, 0xE4, 0xFF, 0xC9, 0x4A, 0xD0, 0xF9] if wait_key else []
+    h = [rom(), rom()]
+    for b in (0, 1):
+        h[b][0], h[b][0x1FFF] = 0xC0 + b, marker(b, True)
+    lo = cbm80(rom(0x1000), pre + copy_run(0x8009 + len(pre), chk))
+    return crt(18, 0, 0, [(0, 0x8000, lo), (0, 0xA000, h[0]), (1, 0xA000, h[1])])
+
+
+# sets the machine up through the KERNAL and waits for its IRQ, as real games do
+INIT = [0x78, 0xA2, 0xFF, 0x9A, 0xD8, 0x20, 0x84, 0xFF, 0x20, 0x87, 0xFF, 0x20, 0x8A, 0xFF,
+        0x20, 0x81, 0xFF, 0x58, 0xA5, 0xA2, 0xC5, 0xA2, 0xF0, 0xFC]
+
+
+def save(name, d):
+    open(os.path.join(out, name + '.hex'), 'w').write(''.join('%02x\n' % v for v in d))
+    open(os.path.join(out, name + '.crt'), 'wb').write(d)
+
+
 def main():
     os.makedirs(out, exist_ok=True)
     c = {}
-    # generic 8K that sets the machine up through the KERNAL and waits for its IRQ, as real games do
-    init = [0x78, 0xA2, 0xFF, 0x9A, 0xD8, 0x20, 0x84, 0xFF, 0x20, 0x87, 0xFF, 0x20, 0x8A, 0xFF,
-            0x20, 0x81, 0xFF, 0x58, 0xA5, 0xA2, 0xC5, 0xA2, 0xF0, 0xFC]
-    c['k8'] = crt(0, 0, 1, [(0, 0x8000, cbm80(rom(), init + ok(0x8009 + len(init))))])
+    c['k8'] = crt(0, 0, 1, [(0, 0x8000, cbm80(rom(), INIT + ok(0x8009 + len(INIT))))])
     lo, hi = cbm80(rom(), cmp_high(0x8009)), rom()
     hi[0x1FFF] = 0xA5
     c['16k_1chip'] = crt(0, 0, 0, [(0, 0x8000, lo + hi)])
@@ -148,9 +173,10 @@ def main():
     for name, hw, chips in (('ar', 1, 4), ('epyx', 10, 1)):
         c[name] = crt(hw, 0, 1, [(b, 0x8000, cbm80(rom(), [0x78] + ok(0x800A))) for b in range(chips)])
     c['fc3'] = crt(3, 0, 0, [(b, 0x8000, lo + hi) for b in range(4)])
+    c['zaxxon'] = zaxxon(False)
     for name, d in c.items():
-        open(os.path.join(out, name + '.hex'), 'w').write(''.join('%02x\n' % v for v in d))
-        open(os.path.join(out, name + '.crt'), 'wb').write(d)
+        save(name, d)
+    save('zaxxon_key', zaxxon(True))      # for `make osk`, not in the list
     open(os.path.join(out, 'list'), 'w').write('\n'.join('%s %d' % (k, len(v)) for k, v in c.items()) + '\n')
     print('cartridges:', ' '.join(c))
 

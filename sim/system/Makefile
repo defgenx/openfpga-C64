@@ -2,7 +2,7 @@
 #   make            build and run all tests
 #   make prg|t64|crt|tap|boot|turbo   one test (each starts from power-on)
 #   make disk|g64|wb|wb2|wb4|stop|dboot|d81|ntsc   disk and NTSC tests (slow: minutes to an hour of wall time)
-#   make zp|seq     $00/$01 writes; files picked one after the other
+#   make zp|seq|osk $00/$01 writes; files picked one after the other; a key from the on-screen keyboard
 #   make carts      every cartridge of gen_crt.py, CARTJOBS simulations at a time
 #   make full       the default suite and every disk / NTSC test, one simulation each
 #   make TRACE=1 ...        build with FST tracing (use +dump=<from_us>,<to_us> via ARGS)
@@ -38,7 +38,7 @@ ifdef TRACE
 VFLAGS += --trace-fst
 endif
 
-.PHONY: all run boot prg t64 crt tap turbo zp seq carts disk g64 wb wb2 wb4 stop dboot d81 ntsc full clean vhdl
+.PHONY: all run boot prg t64 crt tap turbo zp seq osk carts disk g64 wb wb2 wb4 stop dboot d81 ntsc full clean vhdl
 all: run
 
 $(W)/vhdl.stamp: gen_sid.py gen_drive.py gen_disk.py gen_vhdl.py ghdl_conv.sh post_ghdl.py $(CORE)/c1541_logic.sv $(CORE)/cpu_6510.vhd $(wildcard $(C64)/*.vhd) $(wildcard $(C64)/t65/*.vhd)
@@ -64,8 +64,8 @@ boot prg t64 crt tap turbo zp disk g64 wb wb2 wb4 stop dboot d81 ntsc: $(W)/$(OB
 $(W)/crt/list: gen_crt.py
 	python3 gen_crt.py
 
-seq: $(W)/$(OBJ)/sim_system $(W)/crt/list
-	$(W)/$(OBJ)/sim_system +test=seq $(ARGS)
+seq osk: $(W)/$(OBJ)/sim_system $(W)/crt/list
+	$(W)/$(OBJ)/sim_system +test=$@ $(ARGS)
 
 carts: $(W)/$(OBJ)/sim_system $(W)/crt/list
 	xargs -P $(CARTJOBS) -L 1 sh -c '$(W)/$(OBJ)/sim_system +test=cart +crt=$(W)/crt/$$0.hex +crtsize=$$1 > $(W)/crt/$$0.log' < $(W)/crt/list
@@ -75,6 +75,7 @@ full:
 	$(MAKE) run
 	$(MAKE) zp
 	$(MAKE) seq
+	$(MAKE) osk
 	$(MAKE) carts
 	for t in disk g64 wb wb2 wb4 stop dboot d81 ntsc; do $(MAKE) $$t || exit 1; done
 

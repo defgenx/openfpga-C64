@@ -6,7 +6,7 @@ model and a 16-bit SDR SDRAM model. It exercises the PRG / T64 / CRT / TAP path 
 only covers against a model of the C64 side.
 
     make -C sim/system            # build (first time: converts the VHDL in Docker) and run all tests
-    make -C sim/system prg        # boot + PRG only (also: boot, t64, crt, tap, turbo, zp)
+    make -C sim/system prg        # boot + PRG only (also: boot, t64, crt, tap, turbo, zp, osk)
     make -C sim/system carts      # one cartridge of each supported mapping, CARTJOBS=4 at a time
     make -C sim/system TRACE=1 ARGS="+dump_from=637000 +dump_to=640000"   # FST in work/system.fst
 
@@ -61,7 +61,8 @@ Everything generated is under `work/` (git-ignored).
 | stop | SAVE "OUT" (600 bytes) after SEI, CIA1 IRQs off and `$91` = 0, as Wizball+'s high-score saver does, with the DolphinDOS kernal and drive ROM: closed PRG, 3 blocks, data, BAM (DolphinDOS's fast SAVE reads `$91` = 0 as STOP; `core/cpu_6510.vhd` hides that case) | 10 s / 48 min, 14 checks |
 | d81 | the same disk as D81 (1581) | 5 s / 13 min, 9 checks |
 | zp | a CPU write to `$00`/`$01` stores the VIC-II's phi1 byte in RAM, and the 6510 port takes the CPU's | 2 s / 4 min, 7 checks |
-| carts | the 16 cartridges of `gen_crt.py` (8K, 16K, Ultimax, Ocean, Magic Desk, EasyFlash, freezers...), one simulation each: each checks all its banks from C64 code | 0.4-1.5 s each, 3 checks each |
+| carts | the 17 cartridges of `gen_crt.py` (8K, 16K, Ultimax, Ocean, Magic Desk, EasyFlash, Zaxxon, freezers...), one simulation each: each checks all its banks from C64 code | 0.4-1.5 s each, 3 checks each |
+| osk | a Zaxxon-type cartridge waits for J through the KERNAL; pad 1 opens the on-screen keyboard and types it; the cartridge then checks its ROMH banks | 0.4 s / 1.5 min, 7 checks |
 | seq | PRG, cartridge, PRG while the cartridge runs, cartridge (the third pick waits 4 s for the core to remove the cartridge) | 8 s / 30 min, 7 checks |
 
 `+test=vice +prg=<hex> +prgsize=<bytes>` runs a VICE testprog and reads its `$D7FF` result (the programs are

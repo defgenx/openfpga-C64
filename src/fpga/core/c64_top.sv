@@ -507,6 +507,9 @@ always @(posedge clk_sys) begin
 					if (cart_hdr_cnt == 12) cart_bank_hi  <= ioctl_data > 8'h80;
 					if (cart_hdr_cnt == 14) cart_bank_16k <= ioctl_data > 8'h20;
 					if (cart_hdr_cnt == 15) cart_hdr_wr   <= 1;
+					// Zaxxon: 4K ROML, then ROMH where cartridge.v expects it. docs/architecture.md, "CRT packets in SDRAM".
+					if (cart_hdr_cnt == 15 && cart_id == 18 && |ioctl_load_addr[12:0])
+						ioctl_load_addr <= {ioctl_load_addr[24:13] + 1'b1, 13'd0};
 				end
 				else begin
 					cart_blk_len <= cart_blk_len - 1'b1;

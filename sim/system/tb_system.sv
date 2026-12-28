@@ -3,6 +3,7 @@
 //
 // Plusargs: +test=all|boot|prg|t64|crt|zp|tap   (default all, in that order, one boot)
 //           +test=cart +crt=<hex> +crtsize=<bytes>   one gen_crt.py cartridge, picked right after power-on
+//           +test=osk    a cartridge waits for a J typed on the on-screen keyboard
 //           +test=vice +prg=<hex> +prgsize=<bytes>   a VICE testprog: its $D7FF result, $00 = passed
 //           +dump_from=<us> +dump_to=<us>  FST (needs a TRACE=1 build) of the media / bridge / c64_top signals
 //           +order=0|1                   boot order: 0 = reset-exit, datatable, all-complete (task text)
@@ -55,6 +56,7 @@ wire [23:0] video_rgb;
 wire video_rgb_clock, video_rgb_clock_90, video_de, video_skip, video_vs, video_hs;
 wire audio_mclk, audio_dac, audio_lrck;
 wire bridge_endian_little;
+reg  [31:0] pad1 = 32'h0000_0000;     // cont1_key
 
 core_top dut (
 	.clk_74a(clk_74a), .clk_74b(clk_74b),
@@ -91,7 +93,7 @@ core_top dut (
 	.bridge_endian_little(bridge_endian_little),
 	.bridge_addr(bridge_addr), .bridge_rd(bridge_rd), .bridge_rd_data(bridge_rd_data),
 	.bridge_wr(bridge_wr), .bridge_wr_data(bridge_wr_data),
-	.cont1_key(32'd0), .cont2_key(32'd0), .cont3_key(32'd0), .cont4_key(32'd0),
+	.cont1_key(pad1), .cont2_key(32'd0), .cont3_key(32'd0), .cont4_key(32'd0),
 	.cont1_joy(32'd0), .cont2_joy(32'd0), .cont3_joy(32'd0), .cont4_joy(32'd0),
 	.cont1_trig(16'd0), .cont2_trig(16'd0), .cont3_trig(16'd0), .cont4_trig(16'd0)
 );
@@ -712,6 +714,39 @@ task automatic test_cart;
 	end
 endtask
 
+// a Zaxxon-type cartridge that asks for a key: J is picked on the on-screen keyboard with pad 1
+task automatic pad_press(input integer b, input integer us);
+	begin
+		pad1[b] = 1'b1; apf_run_us(us);
+		pad1[b] = 1'b0; apf_run_us(1000);
+	end
+endtask
+
+task automatic test_osk;
+	integer k;
+	begin
+		$display("== TEST: a key from the on-screen keyboard, in a cartridge ==");
+		quiet = 1;
+		load_hex(1, "work/crt/zaxxon_key.hex", 20592);
+		apf_set_slot(1, slot_len[1]);
+		for (k = 0; k < 4000 && !(dut.c64.cart_attached && pk(25'h2A9) == 8'h01); k = k + 1) apf_run_us(1000);
+		check(pk(25'h2A9) == 8'h01, "cartridge waits for a key");
+		pad_press(14, 1000);                                  // Select
+		check(dut.osk_visible, "Select shows the keyboard");
+		for (k = 0; k < 7; k = k + 1) pad_press(3, 1000);     // right
+		for (k = 0; k < 2; k = k + 1) pad_press(1, 1000);     // down
+		check(dut.osk_ctrl.usage == 8'h0D, "cursor on J");
+		apf_run_us(50000);
+		check(pk(25'h2A7) != 8'hAA && pk(25'h2A7) != 8'hEE, "no key before A is pressed");
+		pad_press(4, 80000);                                  // A
+		for (k = 0; k < 200 && pk(25'h2A8) != 8'h55 && pk(25'h2A7) != 8'hEE; k = k + 1) apf_run_us(1000);
+		check(pk(25'h2A7) == 8'hAA || pk(25'h2A7) == 8'hEE, "the cartridge got the J");
+		check(pk(25'h2A7) == 8'hAA && pk(25'h2A8) == 8'h55, "then read both ROMH banks");
+		if (pk(25'h2A7) != 8'hAA) $display("   $02A7/8 = %h %h", pk(25'h2A7), pk(25'h2A8));
+		check(sdr.err == 0, "no SDRAM protocol errors");
+	end
+endtask
+
 // a CPU write to $00/$01 stores the VIC-II's phi1 byte in RAM: with the display off and $3F00-$3FFF and
 // the sprite pointers filled with $C9, every phi1 fetch reads $C9
 task automatic test_zp;
@@ -1157,6 +1192,7 @@ initial begin
 	if (fails == 0 && (testsel == "all" || testsel == "t64")) test_t64(3, 8'h64, 8'h5A, "wrong end address");
 	if (fails == 0 && (testsel == "all" || testsel == "crt")) test_crt;
 	if (testsel == "cart") test_cart;
+	if (testsel == "osk") test_osk;
 	if (fails == 0 && testsel == "vice") test_vice;
 	if (fails == 0 && testsel == "seq") test_seq;
 	if (fails == 0 && testsel == "zp") test_zp;

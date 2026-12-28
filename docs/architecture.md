@@ -25,8 +25,8 @@ apf_top (Analogue)
 ```
 
 `c64_top.sv` is derived from `c64.sv` and keeps its logic (memory loader, PRG injection and RUN,
-cartridge header parsing, REU, drives, tape, DigiMax, audio mix) as is, except for a
-[PRG over a cartridge](#prg-over-a-cartridge). Its `status[]` input keeps
+cartridge header parsing, REU, drives, tape, DigiMax, audio mix) as is, except for the
+[CRT packets of type 18](#crt-packets-in-sdram) and a [PRG over a cartridge](#prg-over-a-cartridge). Its `status[]` input keeps
 c64.sv's bit map, so that logic reads unchanged; `core_top` builds it from the menu registers. When
 updating the submodule, diff `c64.sv` against the version the splice was made from and carry changes over.
 
@@ -96,6 +96,14 @@ While a file streams or an image is prepared (not for D81, which needs no prepar
 `load_kind` and `load_pct` drive the loading screen in `osk_overlay`. The percentage avoids a divider:
 work done is added ×100 to an accumulator, and each time it reaches the total one percent is counted
 (BCD) and the total subtracted.
+
+### CRT packets in SDRAM
+
+The loader stores a `.crt`'s CHIP packets back to back from `0x200000`, and `cartridge.v` addresses them in 8K
+banks. Zaxxon and Super Zaxxon (type 18) have a 4K ROML packet followed by two 8K ROMH packets, which
+`cartridge.v` reads as 8K banks 1 and 2, so for this type `c64_top` starts each packet on an 8K boundary
+(MiSTer's `c64.sv` does not). Without it the 4K ROML runs, but ROMH is read 4K too far. Other types keep the
+packets contiguous: a generic cartridge may be made of 4K packets that form one 8K bank.
 
 ### PRG over a cartridge
 
